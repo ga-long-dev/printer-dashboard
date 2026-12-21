@@ -16,14 +16,15 @@ No Canon app, no login, nothing extra to install: it's a single Python file that
 
 ## Install on a Mac
 
-1. Download [`printer_dashboard.py`](printer_dashboard.py) (click the file, then the download button) and leave it in **Downloads**. While this repository is private, only its owner can download it, so AirDrop the file to anyone else for this one-time install.
-2. Open **Terminal** (press ⌘-Space, type "Terminal") and run:
+Open **Terminal** (press ⌘-Space, type "Terminal"), paste this and press Return:
 
-   ```bash
-   python3 ~/Downloads/printer_dashboard.py --install
-   ```
+```bash
+curl -fsSL https://raw.githubusercontent.com/ga-long-dev/printer-dashboard/main/printer_dashboard.py -o /tmp/printer_dashboard.py && python3 /tmp/printer_dashboard.py --install
+```
 
-3. The dashboard opens at **http://localhost:8720**. From now on it runs in the background and starts when you log in. You can close Terminal and delete the downloaded file.
+The dashboard opens at **http://localhost:8720**. From now on it runs in the background and starts when you log in, so you can close Terminal.
+
+(Or download [`printer_dashboard.py`](printer_dashboard.py) yourself and run `python3 ~/Downloads/printer_dashboard.py --install`.)
 
 The first time, macOS may ask a few things:
 
@@ -38,16 +39,6 @@ With the dashboard open in **Brave** or **Chrome**: menu → *Save and share* (o
 ## Updates
 
 Each installed copy checks this repository once a day and updates itself, then restarts in a few seconds. There's also a **Check for updates** link at the bottom of the dashboard.
-
-**If this repository is private,** Macs can't download from it without a key. Either make the repository public (Settings → General → Danger Zone → Change visibility), or give each Mac a read-only key:
-
-1. On GitHub: your profile picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Repository access: **Only select repositories** → `printer-dashboard`. Permissions: **Contents → Read-only**. Pick an expiry date.
-3. Copy the token, then on each Mac run the command below and paste it when asked:
-
-   ```bash
-   python3 ~/Library/Application\ Support/Printer\ Dashboard/printer_dashboard.py --set-update-token
-   ```
 
 ## Handy commands
 
