@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2026.12.21"
+VERSION = "2026.12.22"
 # Where new versions are published. Both Macs check it once a day.
 UPDATE_URL = "https://raw.githubusercontent.com/ga-long-dev/printer-dashboard/main/printer_dashboard.py"
 UPDATE_EVERY = 24 * 3600
@@ -1190,6 +1190,10 @@ PAGE = r"""<!DOCTYPE html>
   .tank { position: relative; height: 150px; border-radius: 12px; background: var(--off-bg);
           overflow: hidden; border: 1px solid var(--line); }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; transition: height .6s ease; }
+  @media (prefers-color-scheme: dark) {
+    .tank { background: #1b1b1e; border-color: #4a4a50; }
+    .fill { box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+  }
   .ink .nm { font-weight: 600; margin-top: 8px; font-size: 14px; }
   .ink .lv { font-size: 13px; color: var(--muted); }
   .ink .pt { font-size: 11px; color: var(--muted); opacity: .8; }
@@ -1207,9 +1211,38 @@ PAGE = r"""<!DOCTYPE html>
   .cand { display: flex; justify-content: space-between; align-items: center; gap: 12px;
           padding: 12px 0; border-top: 1px solid var(--line); }
   .cand:first-child { border-top: 0; }
-  details { margin-top: 8px; }
-  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
-  pre { font-size: 12px; overflow: auto; max-height: 420px; background: var(--bg); padding: 12px; border-radius: 10px; }
+  .tip { display: flex; gap: 12px; align-items: flex-start; margin-top: 18px; padding: 14px 16px;
+         background: var(--info-bg); border-radius: 12px; }
+  .tip svg { flex: none; width: 22px; height: 22px; color: var(--info); margin-top: 1px; }
+  .tip b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .tip p { margin: 0; font-size: 14px; color: var(--muted); }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 18px; }
+  .meta dt { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .meta dd { margin: 3px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meta dd small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .errline { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--off-bg);
+             color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 18px;
+             border-top: 1px solid var(--line); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--off-bg); color: var(--text);
+          font-size: 14px; padding: 9px 14px; }
+  .pill svg { width: 16px; height: 16px; }
+  .pill:hover:not(:disabled) { filter: brightness(.96); }
+  details.tech { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+  details.tech summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+                         font-weight: 600; font-size: 15px; }
+  details.tech summary::-webkit-details-marker { display: none; }
+  details.tech summary .chev { transition: transform .2s; color: var(--muted); }
+  details.tech[open] summary .chev { transform: rotate(90deg); }
+  details.tech summary small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: auto; }
+  .techintro { margin: 12px 0 14px; font-size: 14px; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; align-items: baseline; font-size: 14px; margin: 0 0 14px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+  .rawhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .rawhead span { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  pre { font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow: auto; max-height: 360px;
+        background: var(--bg); padding: 12px 14px; border-radius: 10px; margin: 0; }
   a { color: var(--info); cursor: pointer; text-decoration: none; }
   footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .hidden { display: none; }
@@ -1245,8 +1278,12 @@ PAGE = r"""<!DOCTYPE html>
   <section class="card hidden" id="inksCard">
     <h3>Ink</h3>
     <div class="inks" id="inks"></div>
-    <p class="muted" style="margin:14px 0 0">Canon estimates ink in coarse steps, so treat
-      these as a rough guide. "Low" means order a spare now.</p>
+    <div class="tip">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c-.3 0-.6.2-.8.4C9.4 5.3 5.5 10.6 5.5 14.5a6.5 6.5 0 0 0 13 0c0-3.9-3.9-9.2-5.7-11.6-.2-.2-.5-.4-.8-.4Zm-3 12.2c.4 0 .8.3.8.8a2.2 2.2 0 0 0 2.2 2.2.8.8 0 0 1 0 1.6 3.8 3.8 0 0 1-3.8-3.8c0-.5.4-.8.8-.8Z"/></svg>
+      <div><b>About these levels</b>
+        <p>Canon measures ink in rough steps, so read these as estimates rather than exact amounts.
+        When a tank says <strong>Low</strong>, it's a good time to order a spare.</p></div>
+    </div>
   </section>
 
   <section class="card hidden" id="setupCard">
@@ -1261,13 +1298,25 @@ PAGE = r"""<!DOCTYPE html>
   </section>
 
   <section class="card">
-    <footer>
-      <span class="muted" id="footer">Starting…</span>
-      <span class="muted"><a id="updateBtn" class="hidden">Check for updates</a> &nbsp; <a id="changeBtn">Change printer</a></span>
-    </footer>
-    <details>
-      <summary>Technical details</summary>
-      <p class="muted" id="reasons"></p>
+    <h3>Connection</h3>
+    <dl class="meta">
+      <div><dt>Printer</dt><dd id="mHost">–</dd></div>
+      <div><dt>Last checked</dt><dd id="mChecked">–</dd></div>
+      <div><dt>Last print</dt><dd id="mPrint">–</dd></div>
+      <div><dt>Dashboard</dt><dd id="mVersion">–</dd></div>
+    </dl>
+    <p class="errline hidden" id="mError"></p>
+    <div class="actions">
+      <button class="pill hidden" id="updateBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>Check for updates</button>
+      <button class="pill" id="changeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>Change printer</button>
+    </div>
+    <details class="tech" id="tech">
+      <summary><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Technical details<small>For troubleshooting</small></summary>
+      <p class="techintro">This is exactly what the printer reported, before the dashboard turned it into
+        plain English. You won't need it day to day. If the dashboard ever shows something confusing or wrong,
+        copy this and share it so the cause can be tracked down.</p>
+      <dl class="kv" id="kv"></dl>
+      <div class="rawhead"><span>Everything the printer sent</span><button class="pill" id="copyBtn">Copy</button></div>
       <pre id="raw"></pre>
     </details>
   </section>
@@ -1288,6 +1337,7 @@ let lastData = null;
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
+function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
 function lastPrint(t) {
   const days = Math.floor((Date.now()/1000 - t) / 86400);
   return days < 1 ? "today" : days === 1 ? "yesterday" : days + " days ago";
@@ -1392,14 +1442,21 @@ function render(d) {
   $("scanBtn").disabled = d.discovering;
 
   // Footer
-  $("footer").textContent = p
-    ? `${p.host} · updated ${ago(d.updated)} · checks every ${d.poll_seconds}s`
-      + (d.last_print ? ` · last print ${lastPrint(d.last_print)}` : "")
-      + (d.error && !d.busy ? ` · ${d.error}` : "")
-    : "No printer selected";
+  $("mHost").innerHTML = p ? `${esc(p.host)}<small>${esc((st && st.model) || "")}</small>` : "Not chosen yet";
+  $("mChecked").innerHTML = p ? `${esc(cap(ago(d.updated)))}<small>every ${d.poll_seconds} seconds</small>` : "–";
+  $("mPrint").innerHTML = d.last_print ? `${esc(cap(lastPrint(d.last_print)))}<small>seen by this Mac</small>` : "–";
+  $("mVersion").innerHTML = `${esc(d.version)}<small>${d.updates ? "updates itself daily" : "manual updates"}</small>`;
+  $("mError").classList.toggle("hidden", !(d.error && !d.busy));
+  $("mError").textContent = d.error && !d.busy ? "Last error: " + d.error : "";
   $("updateBtn").classList.toggle("hidden", !d.updates);
-  $("reasons").textContent = "Dashboard version " + d.version + " · " + (st ? "printer-state-reasons: " + (st.reasons_raw.join(", ") || "none")
-     + (st.message ? " · message: " + st.message : "") + (st.firmware ? " · firmware: " + st.firmware : "") : "");
+  const kv = [["Dashboard version", d.version]];
+  if (st) {
+    kv.push(["Printer state", st.state], ["Reported reasons", st.reasons_raw.join(", ") || "none"]);
+    if (st.message) kv.push(["Printer message", st.message]);
+    if (st.firmware) kv.push(["Firmware", st.firmware]);
+  }
+  if (d.queue && d.queue.queue) kv.push(["Mac print queue", d.queue.queue + (d.queue.disabled ? " (paused)" : "")]);
+  $("kv").innerHTML = kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   $("raw").textContent = Object.keys(d.raw || {}).length ? JSON.stringify(d.raw, null, 1) : "No data yet.";
 }
 
@@ -1422,6 +1479,11 @@ $("useBtn").onclick = async () => {
 $("addr").addEventListener("keydown", e => { if (e.key === "Enter") $("useBtn").click(); });
 $("clearBtn").onclick = () => { if (confirm("Cancel everything waiting to print on this Mac?")) act($("clearBtn"), "/api/queue/clear"); };
 $("updateBtn").onclick = () => act($("updateBtn"), "/api/update");
+$("copyBtn").onclick = async () => {
+  const text = $("kv").innerText + "\n\n" + $("raw").textContent;
+  try { await navigator.clipboard.writeText(text); toast("Copied. Paste it wherever you need it."); }
+  catch (e) { toast("Couldn't copy automatically. Select the text and press ⌘C."); }
+};
 $("scanBtn").onclick = async () => { await post("/api/discover"); refresh(); };
 $("changeBtn").onclick = () => { showSetup = !showSetup; if (showSetup && !(lastData && lastData.candidates.length)) post("/api/discover"); if (lastData) render(lastData); };
 
