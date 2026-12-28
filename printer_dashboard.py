@@ -35,7 +35,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2026.12.22"
+VERSION = "2026.12.28"
 # Where new versions are published. Both Macs check it once a day.
 UPDATE_URL = "https://raw.githubusercontent.com/ga-long-dev/printer-dashboard/main/printer_dashboard.py"
 UPDATE_EVERY = 24 * 3600
@@ -50,9 +50,28 @@ IPP_PATHS = ("/ipp/print", "/ipp", "/")
 # --------------------------------------------------------------------------
 
 class IPPError(Exception):
-    def __init__(self, msg, kind="error"):
+    def __init__(self, msg, kind="error", hint=""):
         Exception.__init__(self, msg)
         self.kind = kind   # "busy" (printer is there but turned us away), "unreachable", "error"
+        self.hint = hint   # what to check, in plain English
+
+
+LOCAL_NETWORK_HINT = ("If the printer works from another computer, check System Settings > Privacy "
+                      "& Security > Local Network and make sure python3 is switched on.")
+HINT_TIMEOUT = ("This Mac sends requests but the printer never answers. Make sure this Mac is on "
+                "the same Wi-Fi as the printer (not a guest network) and that no VPN is turned "
+                "on. " + LOCAL_NETWORK_HINT)
+HINT_NO_ROUTE = ("macOS says it can't get to that address. Usually this Mac isn't on your home "
+                 "Wi-Fi, a VPN is on, or macOS is blocking local network access. "
+                 + LOCAL_NETWORK_HINT)
+
+
+def _hint_for(reason):
+    if isinstance(reason, (socket.timeout, TimeoutError)) or "timed out" in str(reason):
+        return HINT_TIMEOUT
+    if isinstance(reason, OSError) and reason.errno in (51, 64, 65, 101, 113):
+        return HINT_NO_ROUTE   # ENETUNREACH / EHOSTDOWN / EHOSTUNREACH (macOS and Linux)
+    return ""
 
 
 # Only what the dashboard uses, so each check is light on the printer's small
@@ -211,7 +230,8 @@ def ipp_get_printer_attributes(host, port=631, path=None, timeout=6.0):
                 busy = isinstance(reason, (ConnectionResetError, ConnectionRefusedError,
                                            BrokenPipeError, http.client.HTTPException))
                 raise IPPError("Can't reach the printer at %s (%s)" % (host, reason),
-                               "busy" if busy else "unreachable")
+                               "busy" if busy else "unreachable",
+                               "" if busy else _hint_for(reason))
             status, groups = parse_ipp_response(data)
             if status == 0x0503:             # version not supported -> try 1.1
                 continue
@@ -837,6 +857,7 @@ class App:
         self.notified = set()
         self.fail_since = None      # when the current run of failed checks began
         self.fail_kind = None
+        self.error_hint = ""
         self.mac_printing = False
         self.queue = {"queue": None, "disabled": False, "jobs": [], "last_completed": None}
         self.job_first_seen = {}
@@ -934,6 +955,7 @@ class App:
             mac_printing = mac_has_print_job()
             with self.lock:
                 self.error = str(e)
+                self.error_hint = getattr(e, "hint", "")
                 self.fail_kind = getattr(e, "kind", "error")
                 if self.fail_since is None:
                     self.fail_since = time.time()
@@ -1118,6 +1140,7 @@ class App:
                 "updates": bool(self.cfg.get("update_url") or UPDATE_URL),
                 "busy": self.busy(),
                 "fail_since": self.fail_since,
+                "error_hint": self.error_hint if self.error else "",
                 "queue": self.queue,
                 "last_print": self.cfg.get("last_print"),
             }
@@ -1220,8 +1243,9 @@ PAGE = r"""<!DOCTYPE html>
   .meta dt { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
   .meta dd { margin: 3px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .meta dd small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
-  .errline { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--off-bg);
-             color: var(--muted); font-size: 13px; }
+  .errline { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--warn-bg);
+             color: var(--text); font-size: 14px; line-height: 1.5; }
+  .errline b { color: var(--warn); }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 18px;
              border-top: 1px solid var(--line); }
   .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--off-bg); color: var(--text);
@@ -1301,7 +1325,7 @@ PAGE = r"""<!DOCTYPE html>
     <h3>Connection</h3>
     <dl class="meta">
       <div><dt>Printer</dt><dd id="mHost">–</dd></div>
-      <div><dt>Last checked</dt><dd id="mChecked">–</dd></div>
+      <div><dt id="mCheckedLabel">Last checked</dt><dd id="mChecked">–</dd></div>
       <div><dt>Last print</dt><dd id="mPrint">–</dd></div>
       <div><dt>Dashboard</dt><dd id="mVersion">–</dd></div>
     </dl>
@@ -1371,7 +1395,8 @@ function render(d) {
     cls = "s-off"; icon = "!";
     const long = d.fail_since && (Date.now()/1000 - d.fail_since) > 300;
     headline = long ? "The printer isn't answering" : "Can't reach the printer";
-    detail = (long ? "If its power light is on, turn it off and on again. "
+    detail = (long ? (d.error_hint ? "If its power light is on, the problem is probably on this Mac's side. See Connection below. "
+                                   : "If its power light is on, turn it off and on again. ")
                    : "Is it switched on and connected to Wi-Fi? ")
            + (st ? "Showing the last known status from " + ago(d.updated) + "." : "");
   } else if (st) {
@@ -1443,11 +1468,13 @@ function render(d) {
 
   // Footer
   $("mHost").innerHTML = p ? `${esc(p.host)}<small>${esc((st && st.model) || "")}</small>` : "Not chosen yet";
-  $("mChecked").innerHTML = p ? `${esc(cap(ago(d.updated)))}<small>every ${d.poll_seconds} seconds</small>` : "–";
+  const failing = !!(d.error && !d.busy);
+  $("mCheckedLabel").textContent = failing ? "Last reached" : "Last checked";
+  $("mChecked").innerHTML = p ? `${esc(d.updated ? cap(ago(d.updated)) : "Not yet")}<small>${failing ? "retrying every " + d.poll_seconds + " sec" : "every " + d.poll_seconds + " seconds"}</small>` : "–";
   $("mPrint").innerHTML = d.last_print ? `${esc(cap(lastPrint(d.last_print)))}<small>seen by this Mac</small>` : "–";
   $("mVersion").innerHTML = `${esc(d.version)}<small>${d.updates ? "updates itself daily" : "manual updates"}</small>`;
   $("mError").classList.toggle("hidden", !(d.error && !d.busy));
-  $("mError").textContent = d.error && !d.busy ? "Last error: " + d.error : "";
+  $("mError").innerHTML = failing ? `<b>What to check:</b> ${esc(d.error_hint || "Make sure the printer is switched on and connected to Wi-Fi, then turn it off and on again.")}<br><span style="opacity:.75">Error: ${esc(d.error)}</span>` : "";
   $("updateBtn").classList.toggle("hidden", !d.updates);
   const kv = [["Dashboard version", d.version]];
   if (st) {
